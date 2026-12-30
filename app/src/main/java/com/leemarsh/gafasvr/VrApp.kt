@@ -46,6 +46,10 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     private var dwellStart = 0L
     private var fx = 0f
     private var fy = 0f
+    private var curBtn: Button? = null
+    private var curPanel: Panel? = null
+    private var curX = 0f
+    private var curY = 0f
 
     // ---------- mirada y clic ----------
 
@@ -68,6 +72,9 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             if (btn != null) key = "b" + System.identityHashCode(btn)
             else if (hp.onFreeClick != null) key = "f" + System.identityHashCode(hp)
         }
+        curBtn = btn
+        curPanel = if (key != null) hp else null
+        if (hh != null) { curX = hh[1]; curY = hh[2] }
         for (p in panels) {
             val hv = if (p === hp) btn else null
             if (p.hovered !== hv) { p.hovered = hv; p.dirty = true }
@@ -77,7 +84,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             dwellKey = key
             dwellStart = now
             if (hh != null) { fx = hh[1]; fy = hh[2] }
-        } else if (key != null && btn == null && hh != null && hypot(hh[1] - fx, hh[2] - fy) > 28f) {
+        } else if (key != null && btn == null && hh != null && hypot(hh[1] - fx, hh[2] - fy) > 40f) {
             dwellStart = now; fx = hh[1]; fy = hh[2]
         }
         progress = if (key == null) 0f else ((now - dwellStart).toFloat() / DWELL).coerceIn(0f, 1f)
@@ -120,6 +127,38 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             Kind.VIDEO -> {}
         }
         video.update()
+    }
+
+    // ---------- control Bluetooth ----------
+
+    fun command(cmd: String) {
+        when (cmd) {
+            "click" -> {
+                val b = curBtn
+                val p = curPanel
+                dwellStart = android.os.SystemClock.uptimeMillis() + COOLDOWN
+                progress = 0f
+                if (b != null) b.action() else p?.onFreeClick?.invoke(curX, curY)
+            }
+            "back" -> back()
+            "center" -> r.recenterPending = true
+            "play" -> if (state == "player") video.toggle()
+            "up" -> if (state == "web") act.web.scroll(-450)
+            "down" -> if (state == "web") act.web.scroll(450)
+            "left" -> when (state) {
+                "player" -> video.seek(-10_000)
+                "photo" -> showPhoto(photoIndex - 1, sphereTex != 0)
+                "videos" -> showVideos(videoPage - 1)
+                "photos" -> showPhotos(photoPage - 1)
+                "web" -> act.web.back()
+            }
+            "right" -> when (state) {
+                "player" -> video.seek(10_000)
+                "photo" -> showPhoto(photoIndex + 1, sphereTex != 0)
+                "videos" -> showVideos(videoPage + 1)
+                "photos" -> showPhotos(photoPage + 1)
+            }
+        }
     }
 
     // ---------- utilidades ----------

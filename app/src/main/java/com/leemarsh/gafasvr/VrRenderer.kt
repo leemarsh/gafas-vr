@@ -29,6 +29,7 @@ class VrRenderer(private val act: MainActivity) : GLSurfaceView.Renderer {
     private var w = 1
     private var h = 1
     private var recenterYaw = 0f
+    private var awaySince = 0L
 
     private val proj = FloatArray(16)
     private val sensor = FloatArray(16)
@@ -134,6 +135,13 @@ void main(){
         }
         Matrix.invertM(inv, 0, view, 0)
         Matrix.multiplyMV(gaze, 0, inv, 0, fwd, 0)
+
+        // Si miras muy de lado por un rato (y no estás en 360°), la vista se centra sola.
+        val side = Math.toDegrees(atan2(gaze[0].toDouble(), -gaze[2].toDouble()))
+        if (hasHead && !a.sphereVideo && a.sphereTex == 0 && kotlin.math.abs(side) > 65) {
+            if (awaySince == 0L) awaySince = now
+            else if (now - awaySince > 1500) { recenterPending = true; awaySince = 0L }
+        } else awaySince = 0L
 
         a.update(gaze, now)
         a.prepareTextures()

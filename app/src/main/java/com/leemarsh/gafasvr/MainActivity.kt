@@ -10,12 +10,16 @@ import android.hardware.SensorManager
 import android.opengl.GLSurfaceView
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
+import kotlin.math.acos
+import kotlin.math.min
+import kotlin.math.sqrt
 
 class MainActivity : Activity(), SensorEventListener {
     lateinit var glView: GLSurfaceView
@@ -86,7 +90,7 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onResume() {
         super.onResume()
         glView.onResume()
-        rot?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        rot?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST) }
     }
 
     override fun onPause() {
@@ -106,13 +110,60 @@ class MainActivity : Activity(), SensorEventListener {
         glView.queueEvent { renderer.app?.back() }
     }
 
+    // Filtro contra el temblor: los movimientos muy pequeños se suavizan mucho,
+    // los giros rápidos pasan casi directo (así no se siente retraso).
+    private val q = FloatArray(4)
+    private val qs = FloatArray(4)
+    private val rv = FloatArray(4)
+    private var qInit = false
+
     override fun onSensorChanged(e: SensorEvent) {
-        SensorManager.getRotationMatrixFromVector(raw, e.values)
+        SensorManager.getQuaternionFromVector(q, e.values)   // w, x, y, z
+        if (!qInit) {
+            System.arraycopy(q, 0, qs, 0, 4)
+            qInit = true
+        } else {
+            var dot = qs[0] * q[0] + qs[1] * q[1] + qs[2] * q[2] + qs[3] * q[3]
+            if (dot < 0f) { for (i in 0..3) q[i] = -q[i]; dot = -dot }
+            val ang = 2f * acos(min(1f, dot))
+            val a = (ang / 0.035f).coerceIn(0.06f, 1f)
+            var n = 0f
+            for (i in 0..3) { qs[i] += (q[i] - qs[i]) * a; n += qs[i] * qs[i] }
+            n = sqrt(n)
+            for (i in 0..3) qs[i] /= n
+        }
+        rv[0] = qs[1]; rv[1] = qs[2]; rv[2] = qs[3]; rv[3] = qs[0]
+        SensorManager.getRotationMatrixFromVector(raw, rv)
         synchronized(headLock) {
             // El celular va acostado (horizontal) dentro de las gafas.
             SensorManager.remapCoordinateSystem(raw, SensorManager.AXIS_Y, SensorManager.AXIS_MINUS_X, head)
         }
         headOk = true
+    }
+
+    /** Control Bluetooth, teclado o control remoto de gafas. */
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        val cmd = when (e.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_R2 -> "click"
+            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> "back"
+            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
+            KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> "center"
+            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> "play"
+            KeyEvent.KEYCODE_DPAD_UP -> "up"
+            KeyEvent.KEYCODE_DPAD_DOWN -> "down"
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            KeyEvent.KEYCODE_MEDIA_REWIND -> "left"
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_MEDIA_NEXT,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "right"
+            else -> null
+        } ?: return super.dispatchKeyEvent(e)
+        val repeatable = cmd == "up" || cmd == "down"
+        if (e.action == KeyEvent.ACTION_DOWN && (e.repeatCount == 0 || (repeatable && e.repeatCount % 4 == 0))) {
+            glView.queueEvent { renderer.app?.command(cmd) }
+        }
+        return true
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}

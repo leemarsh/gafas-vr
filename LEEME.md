@@ -27,6 +27,19 @@ La primera vez acepta los permisos de **fotos y videos** y de **micrófono** ant
 - Si al girar la cabeza la imagen se mueve al revés, voltea el celular dentro de las gafas.
 - El botón Atrás del celular regresa a la pantalla anterior.
 
+## Control Bluetooth
+
+| Botón | Qué hace |
+|---|---|
+| A (o Enter) | Toca lo que estás mirando, sin esperar |
+| B | Atrás |
+| Y o Start | Centrar la vista |
+| X o Play | Pausa / seguir en películas |
+| Izquierda / Derecha (o L1 / R1) | Atrasar o adelantar 10 s, foto o página anterior / siguiente |
+| Arriba / Abajo | Subir y bajar en internet |
+
+Si miras muy de lado por más de 1,5 s, la vista se centra sola (menos en 360°).
+
 ## Límites
 
 - Disney+, Netflix y similares no se pueden ver: su protección (DRM) bloquea la imagen.
