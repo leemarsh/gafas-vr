@@ -50,6 +50,15 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     private var dwellStart = 0L
     private var fx = 0f
     private var fy = 0f
+    private var focusBtn: Button? = null
+    private var focusPanel: Panel? = null
+    private var focusGazeKey: String? = null
+    @Volatile var keyboardOpen = false
+        private set
+    private val typed = StringBuilder()
+    private var shift = false
+    private var kbPanel: Panel? = null
+    private var webPanel: Panel? = null
     private var curBtn: Button? = null
     private var curPanel: Panel? = null
     private var curX = 0f
@@ -76,11 +85,16 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             if (btn != null) key = "b" + System.identityHashCode(btn)
             else if (hp.onFreeClick != null) key = "f" + System.identityHashCode(hp)
         }
-        curBtn = btn
-        curPanel = if (key != null) hp else null
+        // Si elegiste un botón con la cruceta, manda la cruceta hasta que muevas la cabeza a otra cosa.
+        if (focusGazeKey == "?") focusGazeKey = key
+        if (focusBtn != null && (key != focusGazeKey || !panels.contains(focusPanel))) { focusBtn = null; focusPanel = null }
+        val showBtn = focusBtn ?: btn
+        val showPanel = if (focusBtn != null) focusPanel else hp
+        curBtn = showBtn
+        curPanel = if (focusBtn != null) focusPanel else if (key != null) hp else null
         if (hh != null) { curX = hh[1]; curY = hh[2] }
         for (p in panels) {
-            val hv = if (p === hp) btn else null
+            val hv = if (p === showPanel) showBtn else null
             if (p.hovered !== hv) { p.hovered = hv; p.dirty = true }
         }
 
@@ -92,9 +106,9 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             dwellStart = now; fx = hh[1]; fy = hh[2]
         }
         val need = if (btn == null) DWELL_WEB else DWELL
-        progress = if (key == null || !gazeClick) 0f else ((now - dwellStart).toFloat() / need).coerceIn(0f, 1f)
+        progress = if (key == null || !gazeClick || focusBtn != null) 0f else ((now - dwellStart).toFloat() / need).coerceIn(0f, 1f)
 
-        if (gazeClick && key != null && now - dwellStart >= need) {
+        if (gazeClick && focusBtn == null && key != null && now - dwellStart >= need) {
             dwellStart = now + COOLDOWN
             progress = 0f
             if (btn != null) btn.action() else hp?.onFreeClick?.invoke(fx, fy)
@@ -155,22 +169,149 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             "back" -> back()
             "center" -> r.recenterPending = true
             "play" -> if (state == "player") video.toggle()
-            "up" -> if (state == "web") act.web.scroll(-450)
-            "down" -> if (state == "web") act.web.scroll(450)
-            "left" -> when (state) {
-                "player" -> video.seek(-10_000)
-                "photo" -> showPhoto(photoIndex - 1, sphereTex != 0)
-                "videos" -> showVideos(videoPage - 1)
-                "photos" -> showPhotos(photoPage - 1)
-                "web" -> act.web.back()
-            }
-            "right" -> when (state) {
-                "player" -> video.seek(10_000)
-                "photo" -> showPhoto(photoIndex + 1, sphereTex != 0)
-                "videos" -> showVideos(videoPage + 1)
-                "photos" -> showPhotos(photoPage + 1)
+            "keyboard" -> if (state == "web") { if (keyboardOpen) closeKeyboard() else openKeyboard() }
+            "up" -> if (!move(0, -1) && state == "web") act.web.scroll(-450)
+            "down" -> if (!move(0, 1) && state == "web") act.web.scroll(450)
+            "left" -> if (!move(-1, 0)) prevNext(-1)
+            "right" -> if (!move(1, 0)) prevNext(1)
+            "prev" -> prevNext(-1)
+            "next" -> prevNext(1)
+        }
+    }
+
+    private fun prevNext(d: Int) {
+        when (state) {
+            "player" -> video.seek(d * 10_000)
+            "photo" -> showPhoto(photoIndex + d, sphereTex != 0)
+            "videos" -> showVideos(videoPage + d)
+            "photos" -> showPhotos(photoPage + d)
+            "web" -> if (d < 0) act.web.back()
+        }
+    }
+
+    /** Dónde queda el centro de un botón, en grados (derecha y arriba positivos). */
+    private fun angles(p: Panel, b: Button): FloatArray {
+        val lx = b.rect.centerX() / p.pxW - 0.5f
+        val ly = 0.5f - b.rect.centerY() / p.pxH
+        val v = FloatArray(4)
+        android.opengl.Matrix.multiplyMV(v, 0, p.model, 0, floatArrayOf(lx, ly, 0f, 1f), 0)
+        val yaw = Math.toDegrees(kotlin.math.atan2(v[0].toDouble(), -v[2].toDouble())).toFloat()
+        val pitch = Math.toDegrees(kotlin.math.atan2(v[1].toDouble(), kotlin.math.hypot(v[0], v[2]).toDouble())).toFloat()
+        return floatArrayOf(yaw, pitch)
+    }
+
+    /** Mueve la selección al botón más cercano en esa dirección. dy positivo es hacia abajo. */
+    private fun move(dx: Int, dy: Int): Boolean {
+        val all = panels.flatMap { p -> p.buttons.map { p to it } }
+        if (all.isEmpty()) return false
+        val from = focusBtn ?: curBtn
+        val cur = all.firstOrNull { it.second === from }
+        if (cur == null) { setFocus(all.first()); return true }
+        val a = angles(cur.first, cur.second)
+        var best: Pair<Panel, Button>? = null
+        var bestScore = Float.MAX_VALUE
+        for (c in all) {
+            if (c.second === cur.second) continue
+            val b = angles(c.first, c.second)
+            val ddx = b[0] - a[0]
+            val ddy = a[1] - b[1]
+            val primary = if (dx != 0) ddx * dx else ddy * dy
+            if (primary < 0.3f) continue
+            val score = primary + 2.5f * kotlin.math.abs(if (dx != 0) ddy else ddx)
+            if (score < bestScore) { bestScore = score; best = c }
+        }
+        val bb = best ?: return false
+        setFocus(bb)
+        return true
+    }
+
+    private fun setFocus(c: Pair<Panel, Button>) {
+        focusPanel = c.first
+        focusBtn = c.second
+        focusGazeKey = dwellKey
+    }
+
+    // ---------- teclado VR ----------
+
+    private val rows = arrayOf("1234567890", "qwertyuiop", "asdfghjklñ", "zxcvbnm,.-")
+
+    private fun openKeyboard() {
+        keyboardOpen = true
+        buildWebPanels()
+    }
+
+    private fun closeKeyboard() {
+        keyboardOpen = false
+        buildWebPanels()
+    }
+
+    fun kbInput(t: String) {
+        if (!keyboardOpen) return
+        when (t) {
+            "\b" -> if (typed.isNotEmpty()) typed.setLength(typed.length - 1)
+            "\n" -> { act.web.go(typed.toString()); typed.setLength(0); closeKeyboard(); return }
+            else -> typed.append(t)
+        }
+        kbPanel?.dirty = true
+    }
+
+    private fun keyboardPanel(): Panel {
+        val k = Panel(Kind.BITMAP, 1700, 700, 2.6f, 0f, -34f, 2.4f)
+        k.painter = { c ->
+            Ui.background(c, k.pxW, k.pxH)
+            Ui.field(c, 40f, 22f, 1660f, 102f)
+            if (typed.isEmpty()) Ui.text(c, "Escribe aquí: una dirección, una búsqueda o un texto…", 65f, 78f, 40f, Ui.MUTE, 1570f)
+            else Ui.text(c, typed.toString() + "|", 65f, 78f, 44f, Ui.WHITE, 1570f)
+        }
+        val kw = 152f
+        val gap = 10f
+        val letterBtns = ArrayList<Button>()
+        rows.forEachIndexed { r, row ->
+            val y = 118f + r * 92f
+            val x0 = (1700f - (row.length * kw + (row.length - 1) * gap)) / 2f
+            row.forEachIndexed { i, ch ->
+                val x = x0 + i * (kw + gap)
+                val bt = k.btn(ch.toString(), x, y, x + kw, y + 82f) {
+                    typed.append(if (shift) ch.uppercaseChar() else ch)
+                    if (shift) { shift = false; relabel(letterBtns) }
+                    k.dirty = true
+                }
+                if (ch.isLetter()) letterBtns.add(bt)
             }
         }
+        val y4 = 118f + 4 * 92f
+        val specials: List<Triple<String, Float, () -> Unit>> = listOf(
+            Triple("⇧ Mayús", 1.6f, { shift = !shift; relabel(letterBtns); k.dirty = true }),
+            Triple("@", 1f, { typed.append('@'); k.dirty = true }),
+            Triple("/", 1f, { typed.append('/'); k.dirty = true }),
+            Triple("espacio", 3.4f, { typed.append(' '); k.dirty = true }),
+            Triple(".com", 1.4f, { typed.append(".com"); k.dirty = true }),
+            Triple("⌫ Borrar", 1.6f, { if (typed.isNotEmpty()) typed.setLength(typed.length - 1); k.dirty = true })
+        )
+        val units = specials.sumOf { it.second.toDouble() }.toFloat()
+        val unit = (1620f - (specials.size - 1) * gap) / units
+        var x = 40f
+        for ((label, w, act0) in specials) {
+            k.btn(label, x, y4, x + unit * w, y4 + 82f, action = act0)
+            x += unit * w + gap
+        }
+        val y5 = y4 + 96f
+        val acts = listOf<Pair<String, () -> Unit>>(
+            "Cancelar" to { closeKeyboard() },
+            "Enter en la página" to { act.web.pressEnter(); closeKeyboard() },
+            "Escribir en la página" to { act.web.insertText(typed.toString()); typed.setLength(0); closeKeyboard() },
+            "Buscar / Ir" to { act.web.go(typed.toString()); typed.setLength(0); closeKeyboard() }
+        )
+        val aw = (1620f - 3 * gap) / 4
+        acts.forEachIndexed { i, (label, fn) ->
+            val xx = 40f + i * (aw + gap)
+            k.btn(label, xx, y5, xx + aw, y5 + 86f, action = fn)
+        }
+        return k
+    }
+
+    private fun relabel(btns: List<Button>) {
+        for (b in btns) b.label = if (shift) b.label.uppercase() else b.label.lowercase()
     }
 
     private fun setGazeClick(on: Boolean) {
@@ -195,7 +336,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
 
     private fun leaveCurrent() {
         if (state == "player") video.release()
-        if (state == "web") act.web.active = false
+        if (state == "web") { act.web.active = false; keyboardOpen = false; webPanel = null; kbPanel = null }
         clear360()
         controls = null
     }
@@ -238,6 +379,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     }
 
     fun back() {
+        if (keyboardOpen) { closeKeyboard(); return }
         when (state) {
             "home" -> act.runOnUiThread { act.finish() }
             "player" -> showVideos(videoPage)
@@ -457,27 +599,47 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         leaveCurrent()
         state = "web"
         act.web.active = true
+        keyboardOpen = false
         val wp = Panel(Kind.WEB, WebHost.W, WebHost.H, 4f, 0f, 3f, 3.2f)
         wp.onFreeClick = { x, y -> act.web.click(x, y) }
+        webPanel = wp
+        buildWebPanels()
+    }
+
+    private fun buildWebPanels() {
+        val wp = webPanel ?: return
+        if (keyboardOpen) {
+            val k = keyboardPanel()
+            kbPanel = k
+            controls = null
+            setPanels(listOf(wp, k))
+            focusPanel = k
+            focusBtn = k.buttons.firstOrNull { it.label == "q" }
+            focusGazeKey = "?"
+            return
+        }
+        kbPanel = null
         val c = Panel(Kind.BITMAP, 1700, 330, 2.6f, 0f, -30f, 2.4f)
         c.painter = { cv ->
             Ui.background(cv, c.pxW, c.pxH)
             val s = act.web.status
-            Ui.text(cv, if (s.isEmpty()) "Mira un enlace 2 segundos para tocarlo" else s, 50f, 75f, 40f,
+            Ui.text(cv, if (s.isEmpty()) "Toca una casilla de la página y luego \"Escribir\" para llenarla" else s, 50f, 75f, 40f,
                 if (s.isEmpty()) Ui.MUTE else Ui.WHITE, 1600f)
         }
-        val bw = (1700f - 100f - 5 * 16f) / 6
-        val labels = arrayOf("Atrás", "Subir", "Bajar", "Buscar por voz", "Favoritos", "Salir")
+        val labels = arrayOf("Atrás", "Subir", "Bajar", "Escribir", "Voz", "Favoritos", "Salir")
         val actions = arrayOf<() -> Unit>(
             { act.web.back() },
             { act.web.scroll(-450) },
             { act.web.scroll(450) },
+            { openKeyboard() },
             { act.web.voice() },
             { act.web.favorites() },
             { showHome() }
         )
-        for (i in 0 until 6) {
-            val x = 50f + i * (bw + 16f)
+        val n = labels.size
+        val bw = (1700f - 100f - (n - 1) * 14f) / n
+        for (i in 0 until n) {
+            val x = 50f + i * (bw + 14f)
             c.btn(labels[i], x, 115f, x + bw, 290f, action = actions[i])
         }
         controls = c

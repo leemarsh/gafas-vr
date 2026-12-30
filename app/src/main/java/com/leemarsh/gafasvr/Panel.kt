@@ -116,6 +116,11 @@ object Ui {
         c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 44f, 44f, fill)
     }
 
+    fun field(c: Canvas, l: Float, t: Float, r: Float, b: Float) {
+        fill.color = 0xFF07070A.toInt()
+        c.drawRoundRect(RectF(l, t, r, b), 18f, 18f, fill)
+    }
+
     fun text(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int,
              maxW: Float = 10000f, align: Paint.Align = Paint.Align.LEFT) {
         txt.textSize = size

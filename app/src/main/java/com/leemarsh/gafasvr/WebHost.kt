@@ -42,7 +42,13 @@ a{display:block;background:#e0303f;color:#fff;text-decoration:none;font-size:22p
 </body></html>"""
     }
 
-    val webView = WebView(act)
+    /** WebView que nunca abre el teclado del celular (no se ve con las gafas puestas). */
+    private class QuietWebView(c: android.content.Context) : WebView(c) {
+        override fun onCreateInputConnection(outAttrs: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection? = null
+        override fun onCheckIsTextEditor() = false
+    }
+
+    val webView: WebView = QuietWebView(act)
     val bmp: Bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
     val lock = Any()
     @Volatile var ready = false
@@ -129,6 +135,41 @@ a{display:block;background:#e0303f;color:#fff;text-decoration:none;font-size:22p
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-CR")
         status = "Preparando el micrófono…"
         sr.startListening(i)
+    }
+
+    /** Abre una dirección o busca en Google. */
+    fun go(text: String) = handler.post {
+        val t = text.trim()
+        if (t.isEmpty()) return@post
+        val url = when {
+            t.startsWith("http://") || t.startsWith("https://") -> t
+            !t.contains(' ') && t.contains('.') -> "https://$t"
+            else -> "https://www.google.com/search?q=" + URLEncoder.encode(t, "UTF-8")
+        }
+        status = ""
+        webView.loadUrl(url)
+    }
+
+    /** Escribe el texto en la casilla de la página que tenga el foco. */
+    fun insertText(text: String) = handler.post {
+        val js = "(function(t){var e=document.activeElement;" +
+            "if(!e||!(e.tagName=='INPUT'||e.tagName=='TEXTAREA'||e.isContentEditable))return 'no';" +
+            "if(e.isContentEditable){document.execCommand('insertText',false,t);return 'ok';}" +
+            "var p=e.tagName=='INPUT'?HTMLInputElement.prototype:HTMLTextAreaElement.prototype;" +
+            "Object.getOwnPropertyDescriptor(p,'value').set.call(e,e.value+t);" +
+            "e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));" +
+            "return 'ok';})(" + org.json.JSONObject.quote(text) + ")"
+        webView.evaluateJavascript(js) { r ->
+            status = if (r != null && r.contains("ok")) "Listo, texto escrito en la página"
+                     else "Primero toca una casilla de la página y luego escribe"
+        }
+    }
+
+    /** Aprieta Enter dentro de la página (por ejemplo, para enviar una búsqueda). */
+    fun pressEnter() = handler.post {
+        webView.requestFocus()
+        webView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER))
+        webView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER))
     }
 
     fun destroy() {

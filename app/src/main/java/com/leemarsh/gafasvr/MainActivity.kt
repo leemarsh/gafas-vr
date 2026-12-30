@@ -10,13 +10,16 @@ import android.hardware.SensorManager
 import android.opengl.GLSurfaceView
 import android.os.Build
 import android.os.Bundle
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
+import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -55,6 +58,7 @@ class MainActivity : Activity(), SensorEventListener {
         root.addView(glView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
         askPermissions()
+        padHandler.post(padLoop)
     }
 
     private fun askPermissions() {
@@ -143,26 +147,87 @@ class MainActivity : Activity(), SensorEventListener {
 
     /** Control Bluetooth, teclado o control remoto de gafas. */
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        val app = renderer.app
+        // Teclado Bluetooth físico mientras el teclado VR está abierto: escribe directo.
+        if (app != null && app.keyboardOpen && !isGamepadKey(e.keyCode)) {
+            val t = when (e.keyCode) {
+                KeyEvent.KEYCODE_DEL -> "\b"
+                KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "\n"
+                else -> e.unicodeChar.takeIf { it != 0 }?.let { String(Character.toChars(it)) }
+            }
+            if (t != null && e.keyCode != KeyEvent.KEYCODE_BACK) {
+                if (e.action == KeyEvent.ACTION_DOWN) glView.queueEvent { renderer.app?.kbInput(t) }
+                return true
+            }
+        }
         val cmd = when (e.keyCode) {
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_R2 -> "click"
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> "back"
-            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
+            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START,
             KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> "center"
+            KeyEvent.KEYCODE_BUTTON_SELECT -> "keyboard"
             KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
             KeyEvent.KEYCODE_MEDIA_PAUSE -> "play"
             KeyEvent.KEYCODE_DPAD_UP -> "up"
             KeyEvent.KEYCODE_DPAD_DOWN -> "down"
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
-            KeyEvent.KEYCODE_MEDIA_REWIND -> "left"
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_MEDIA_NEXT,
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "right"
+            KeyEvent.KEYCODE_DPAD_LEFT -> "left"
+            KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_REWIND -> "prev"
+            KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "next"
             else -> null
         } ?: return super.dispatchKeyEvent(e)
-        val repeatable = cmd == "up" || cmd == "down"
-        if (e.action == KeyEvent.ACTION_DOWN && (e.repeatCount == 0 || (repeatable && e.repeatCount % 4 == 0))) {
+        val repeatable = cmd == "up" || cmd == "down" || cmd == "left" || cmd == "right"
+        if (e.action == KeyEvent.ACTION_DOWN && (e.repeatCount == 0 || (repeatable && e.repeatCount % 3 == 0))) {
             glView.queueEvent { renderer.app?.command(cmd) }
         }
+        return true
+    }
+
+    private fun isGamepadKey(k: Int) = KeyEvent.isGamepadButton(k) ||
+        k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN ||
+        k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_DPAD_CENTER
+
+    // Palancas del control: la izquierda (y la cruceta analógica) mueve entre botones,
+    // la derecha sube y baja las páginas.
+    private var stickDir = ""
+    private var stickNext = 0L
+    @Volatile private var scrollSpeed = 0f
+    private val padHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val padLoop = object : Runnable {
+        override fun run() {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (stickDir.isNotEmpty() && now >= stickNext) {
+                val d = stickDir
+                glView.queueEvent { renderer.app?.command(d) }
+                stickNext = now + 260
+            }
+            if (scrollSpeed != 0f && web.active) web.webView.scrollBy(0, (scrollSpeed * 45).toInt())
+            padHandler.postDelayed(this, 40)
+        }
+    }
+
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean {
+        if (e.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK || e.action != MotionEvent.ACTION_MOVE)
+            return super.onGenericMotionEvent(e)
+        val hx = e.getAxisValue(MotionEvent.AXIS_HAT_X)
+        val hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y)
+        val x = if (abs(hx) > 0.5f) hx else e.getAxisValue(MotionEvent.AXIS_X)
+        val y = if (abs(hy) > 0.5f) hy else e.getAxisValue(MotionEvent.AXIS_Y)
+        val dir = when {
+            abs(x) < 0.6f && abs(y) < 0.6f -> ""
+            abs(x) > abs(y) -> if (x > 0) "right" else "left"
+            else -> if (y > 0) "down" else "up"
+        }
+        if (dir != stickDir) {
+            stickDir = dir
+            if (dir.isNotEmpty()) {
+                glView.queueEvent { renderer.app?.command(dir) }
+                stickNext = android.os.SystemClock.uptimeMillis() + 420   // luego se repite mientras la sostengas
+            }
+        }
+        val rz = e.getAxisValue(MotionEvent.AXIS_RZ)
+        scrollSpeed = if (abs(rz) > 0.25f) rz else 0f
         return true
     }
 

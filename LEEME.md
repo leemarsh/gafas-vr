@@ -31,12 +31,25 @@ La primera vez acepta los permisos de **fotos y videos** y de **micrófono** ant
 
 | Botón | Qué hace |
 |---|---|
-| A (o Enter) | Toca lo que estás mirando. Al usarlo, el punto deja de tocar solo (se vuelve a activar en el inicio) |
-| B | Atrás |
-| Y o Start | Centrar la vista |
+| A | Toca lo que está marcado. Al usarlo, el punto deja de tocar solo (se reactiva en el inicio) |
+| B | Atrás (cierra el teclado si está abierto) |
+| Cruceta o palanca izquierda | Se mueve entre los botones, como en una tele |
+| Palanca derecha | Sube y baja la página en internet |
+| L1 / R1 | Atrasar o adelantar 10 s, foto o página anterior o siguiente |
 | X o Play | Pausa / seguir en películas |
-| Izquierda / Derecha (o L1 / R1) | Atrasar o adelantar 10 s, foto o página anterior / siguiente |
-| Arriba / Abajo | Subir y bajar en internet |
+| Y o Start | Centrar la vista |
+| Select | Abre o cierra el teclado en internet |
+
+Si mueves la cabeza hacia otra cosa, la marca vuelve a seguir tu mirada.
+
+## Escribir
+
+En Internet, el botón **Escribir** abre un teclado en las gafas:
+
+- **Buscar / Ir**: si escribiste una dirección (con punto, sin espacios) la abre; si no, la busca en Google.
+- **Escribir en la página**: primero toca una casilla de la página (por ejemplo, el buscador de YouTube) y después escribe.
+- **Enter en la página**: aprieta Enter en la casilla, para enviar.
+- Si conectas un **teclado Bluetooth**, con el teclado VR abierto puedes escribir directo con él.
 
 Si miras muy de lado por más de 1,5 s, la vista se centra sola (menos en 360°).
 
