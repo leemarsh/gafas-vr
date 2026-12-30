@@ -42,6 +42,13 @@ La primera vez acepta los permisos de **fotos y videos** y de **micrófono** ant
 
 Si mueves la cabeza hacia otra cosa, la marca vuelve a seguir tu mirada.
 
+## Modo cine
+
+En una película o en Internet, elige **Modo cine**: la pantalla se hace gigante, la sala queda a oscuras y los controles desaparecen.
+Para salir, mira **muy abajo** (botón "Salir del modo cine") o aprieta **B**.
+Si en una página tocas el botón de pantalla completa de un video, entra solo al modo cine.
+En modo cine: **X** pausa, **L1 / R1** atrasan o adelantan.
+
 ## Escribir
 
 En Internet, el botón **Escribir** abre un teclado en las gafas:
@@ -56,7 +63,6 @@ Si miras muy de lado por más de 1,5 s, la vista se centra sola (menos en 360°)
 ## Límites
 
 - Disney+, Netflix y similares no se pueden ver: su protección (DRM) bloquea la imagen.
-- Los videos dentro de páginas web (por ejemplo, YouTube en el navegador) pueden verse negros.
 - No hay teclado: para buscar usa **Buscar por voz**.
 
 ## Archivos

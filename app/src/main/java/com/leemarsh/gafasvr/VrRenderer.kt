@@ -138,7 +138,7 @@ void main(){
 
         // Si miras muy de lado por un rato (y no estás en 360°), la vista se centra sola.
         val side = Math.toDegrees(atan2(gaze[0].toDouble(), -gaze[2].toDouble()))
-        if (hasHead && !a.sphereVideo && a.sphereTex == 0 && kotlin.math.abs(side) > 65) {
+        if (hasHead && !a.sphereVideo && a.sphereTex == 0 && !a.cinema && kotlin.math.abs(side) > 65) {
             if (awaySince == 0L) awaySince = now
             else if (now - awaySince > 1500) { recenterPending = true; awaySince = 0L }
         } else awaySince = 0L
@@ -162,11 +162,11 @@ void main(){
         val v = a.video
         if (a.sphereVideo && v.prepared && v.tex != 0) {
             Matrix.multiplyMM(mvp, 0, proj, 0, view, 0)
-            drawOes(sphere, mvp, v, 0f, 0f, 1f, 1f)
+            drawOes(sphere, mvp, v.tex, v.stMat, 0f, 0f, 1f, 1f)
         } else if (a.sphereTex != 0) {
             Matrix.multiplyMM(mvp, 0, proj, 0, view, 0)
             draw2d(sphere, mvp, a.sphereTex, 1f)
-        } else {
+        } else if (!a.cinema) {
             Matrix.multiplyMM(tmp, 0, eyeView, 0, floorModel, 0)
             Matrix.multiplyMM(mvp, 0, proj, 0, tmp, 0)
             draw2d(quad, mvp, floorTex, 40f)
@@ -178,10 +178,11 @@ void main(){
             when (p.kind) {
                 Kind.VIDEO -> if (v.prepared && v.tex != 0) {
                     when (a.videoMode) {
-                        1 -> drawOes(quad, mvp, v, if (eye == 0) 0f else 0.5f, 0f, 0.5f, 1f)
-                        else -> drawOes(quad, mvp, v, 0f, 0f, 1f, 1f)
+                        1 -> drawOes(quad, mvp, v.tex, v.stMat, if (eye == 0) 0f else 0.5f, 0f, 0.5f, 1f)
+                        else -> drawOes(quad, mvp, v.tex, v.stMat, 0f, 0f, 1f, 1f)
                     }
                 }
+                Kind.WEB -> drawOes(quad, mvp, a.webTex, a.webMat, 0f, 0f, 1f, 1f)
                 else -> if (p.tex != 0) draw2d(quad, mvp, p.tex, 1f)
             }
         }
@@ -212,14 +213,14 @@ void main(){
         m.draw()
     }
 
-    private fun drawOes(m: Mesh, mvp: FloatArray, v: VideoHost, x: Float, y: Float, sw: Float, sh: Float) {
+    private fun drawOes(m: Mesh, mvp: FloatArray, tex: Int, st: FloatArray, x: Float, y: Float, sw: Float, sh: Float) {
         GLES20.glUseProgram(pOes)
         GLES20.glUniformMatrix4fv(u(pOes, "uMvp"), 1, false, mvp, 0)
         GLES20.glUniform2f(u(pOes, "uUvScale"), 1f, 1f)
-        GLES20.glUniformMatrix4fv(u(pOes, "uSt"), 1, false, v.stMat, 0)
+        GLES20.glUniformMatrix4fv(u(pOes, "uSt"), 1, false, st, 0)
         GLES20.glUniform4f(u(pOes, "uRect"), x, y, sw, sh)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, v.tex)
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex)
         GLES20.glUniform1i(u(pOes, "uTex"), 0)
         m.draw()
     }

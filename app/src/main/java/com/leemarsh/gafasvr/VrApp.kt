@@ -34,6 +34,23 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     /** Si el punto toca solo al quedarse quieto. Se apaga al usar el control Bluetooth. */
     private var gazeClick = prefs.getBoolean("gazeClick", true)
     private val bg = Executors.newSingleThreadExecutor()
+
+    // Textura donde se dibuja el navegador (con sus videos).
+    val webTex = Gl.newTex(android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
+    private val webSt = android.graphics.SurfaceTexture(webTex).apply { setDefaultBufferSize(WebHost.W, WebHost.H) }
+    private val webSurface = android.view.Surface(webSt)
+    val webMat = FloatArray(16).also { android.opengl.Matrix.setIdentityM(it, 0) }
+    @Volatile private var webFrame = false
+
+    /** Modo cine: pantalla gigante, sala a oscuras y sin controles a la vista. */
+    var cinema = false
+        private set
+    private var lastFullscreen = false
+
+    init {
+        webSt.setOnFrameAvailableListener { webFrame = true }
+        act.web.attach(webSurface)
+    }
     private var state = ""
     private var videos: List<Media>? = null
     private var images: List<Media>? = null
@@ -124,6 +141,10 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
                 }
             }
         }
+        if (state == "web" && act.web.fullscreen != lastFullscreen) {
+            lastFullscreen = act.web.fullscreen
+            if (lastFullscreen != cinema) { cinema = lastFullscreen; buildWebPanels() }
+        }
         if (state == "web" && act.web.status != lastWebStatus) {
             lastWebStatus = act.web.status
             controls?.dirty = true
@@ -138,12 +159,11 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
                 if (p.tex == 0) p.tex = Gl.newTex()
                 p.bitmap?.let { Gl.upload(p.tex, it) }
             }
-            Kind.WEB -> if (act.web.ready) {
-                act.web.ready = false
-                if (p.tex == 0) p.tex = Gl.newTex()
-                synchronized(act.web.lock) { Gl.upload(p.tex, act.web.bmp) }
-            }
-            Kind.VIDEO -> {}
+            Kind.WEB, Kind.VIDEO -> {}
+        }
+        if (webFrame) {
+            webFrame = false
+            try { webSt.updateTexImage(); webSt.getTransformMatrix(webMat) } catch (e: Exception) { }
         }
         video.update()
     }
@@ -168,7 +188,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             }
             "back" -> back()
             "center" -> r.recenterPending = true
-            "play" -> if (state == "player") video.toggle()
+            "play" -> if (state == "player") video.toggle() else if (state == "web") act.web.toggleVideo()
             "keyboard" -> if (state == "web") { if (keyboardOpen) closeKeyboard() else openKeyboard() }
             "up" -> if (!move(0, -1) && state == "web") act.web.scroll(-450)
             "down" -> if (!move(0, 1) && state == "web") act.web.scroll(450)
@@ -314,6 +334,27 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         for (b in btns) b.label = if (shift) b.label.uppercase() else b.label.lowercase()
     }
 
+    private fun setCinema(on: Boolean) {
+        cinema = on
+        when (state) {
+            "player" -> buildPlayer()
+            "web" -> { if (!on) act.web.exitFullscreen(); buildWebPanels() }
+        }
+    }
+
+    /** Panel pequeño, muy abajo, para salir del modo cine (también sale con B). */
+    private fun cinemaExitPanel(withPause: Boolean): Panel {
+        val c = Panel(Kind.BITMAP, 1100, 200, 1.5f, 0f, -52f, 2.2f)
+        c.painter = { cv -> Ui.background(cv, c.pxW, c.pxH) }
+        if (withPause) {
+            c.btn(if (video.playing()) "Pausa" else "Seguir", 30f, 30f, 400f, 170f) { video.toggle() }
+            c.btn("Salir del modo cine", 430f, 30f, 1070f, 170f) { setCinema(false) }
+        } else {
+            c.btn("Salir del modo cine", 30f, 30f, 1070f, 170f) { setCinema(false) }
+        }
+        return c
+    }
+
     private fun setGazeClick(on: Boolean) {
         gazeClick = on
         prefs.edit().putBoolean("gazeClick", on).apply()
@@ -336,7 +377,11 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
 
     private fun leaveCurrent() {
         if (state == "player") video.release()
-        if (state == "web") { act.web.active = false; keyboardOpen = false; webPanel = null; kbPanel = null }
+        if (state == "web") {
+            act.web.active = false; keyboardOpen = false; webPanel = null; kbPanel = null
+            act.web.exitFullscreen(); act.web.pauseAll()
+        }
+        cinema = false
         clear360()
         controls = null
     }
@@ -346,6 +391,9 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         for (p in panels) p.release()
         panels = emptyList()
         bg.shutdownNow()
+        webSurface.release()
+        webSt.release()
+        Gl.deleteTex(webTex)
     }
 
     private fun later(job: () -> Unit) = act.glView.queueEvent(job)
@@ -380,6 +428,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
 
     fun back() {
         if (keyboardOpen) { closeKeyboard(); return }
+        if (cinema) { setCinema(false); return }
         when (state) {
             "home" -> act.runOnUiThread { act.finish() }
             "player" -> showVideos(videoPage)
@@ -465,6 +514,14 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
 
     private fun buildPlayer() {
         val ar = screenAspect().coerceIn(0.5f, 3f)
+        if (cinema) {
+            val big = Panel(Kind.VIDEO, 1600, (1600 / ar).toInt(), if (ar >= 1.2f) 7.2f else 4.6f * ar, 0f, 0f, 4f)
+            val ex = cinemaExitPanel(true)
+            controls = ex
+            sphereVideo = videoMode == 2
+            setPanels(if (videoMode == 2) listOf(ex) else listOf(big, ex))
+            return
+        }
         val vp = Panel(Kind.VIDEO, 1600, (1600 / ar).toInt(), 5f, 0f, 0f, 4f)
         val c = Panel(Kind.BITMAP, 1700, 330, 2.6f, 0f, -30f, 2.4f)
         c.painter = { cv ->
@@ -476,17 +533,18 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
                 Ui.text(cv, current?.name ?: "", 1650f, 75f, 34f, Ui.MUTE, 1100f, android.graphics.Paint.Align.RIGHT)
             }
         }
-        val bw = (1700f - 100f - 4 * 20f) / 5
-        val labels = arrayOf(if (video.playing()) "Pausa" else "Seguir", "−10 s", "+10 s", "Modo: " + MODES[videoMode], "Salir")
+        val bw = (1700f - 100f - 5 * 16f) / 6
+        val labels = arrayOf(if (video.playing()) "Pausa" else "Seguir", "−10 s", "+10 s", "Modo: " + MODES[videoMode], "Modo cine", "Salir")
         val actions = arrayOf<() -> Unit>(
             { video.toggle() },
             { video.seek(-10_000) },
             { video.seek(10_000) },
             { videoMode = (videoMode + 1) % 3; buildPlayer() },
+            { setCinema(true) },
             { showVideos(videoPage) }
         )
-        for (i in 0 until 5) {
-            val x = 50f + i * (bw + 20f)
+        for (i in 0 until 6) {
+            val x = 50f + i * (bw + 16f)
             c.btn(labels[i], x, 115f, x + bw, 290f, action = actions[i])
         }
         controls = c
@@ -608,6 +666,16 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
 
     private fun buildWebPanels() {
         val wp = webPanel ?: return
+        if (cinema) {
+            keyboardOpen = false
+            kbPanel = null
+            val big = Panel(Kind.WEB, WebHost.W, WebHost.H, 5.8f, 0f, 0f, 3.2f)
+            big.onFreeClick = { x, y -> act.web.click(x, y) }
+            val ex = cinemaExitPanel(false)
+            controls = ex
+            setPanels(listOf(big, ex))
+            return
+        }
         if (keyboardOpen) {
             val k = keyboardPanel()
             kbPanel = k
@@ -626,7 +694,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             Ui.text(cv, if (s.isEmpty()) "Toca una casilla de la página y luego \"Escribir\" para llenarla" else s, 50f, 75f, 40f,
                 if (s.isEmpty()) Ui.MUTE else Ui.WHITE, 1600f)
         }
-        val labels = arrayOf("Atrás", "Subir", "Bajar", "Escribir", "Voz", "Favoritos", "Salir")
+        val labels = arrayOf("Atrás", "Subir", "Bajar", "Escribir", "Voz", "Favoritos", "Cine", "Salir")
         val actions = arrayOf<() -> Unit>(
             { act.web.back() },
             { act.web.scroll(-450) },
@@ -634,6 +702,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             { openKeyboard() },
             { act.web.voice() },
             { act.web.favorites() },
+            { setCinema(true) },
             { showHome() }
         )
         val n = labels.size

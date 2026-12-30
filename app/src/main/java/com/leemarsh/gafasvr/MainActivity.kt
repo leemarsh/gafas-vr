@@ -48,7 +48,6 @@ class MainActivity : Activity(), SensorEventListener {
 
         val root = FrameLayout(this)
         web = WebHost(this)
-        root.addView(web.webView, FrameLayout.LayoutParams(WebHost.W, WebHost.H))
         renderer = VrRenderer(this)
         glView = GLSurfaceView(this).apply {
             setEGLContextClientVersion(2)
@@ -202,7 +201,7 @@ class MainActivity : Activity(), SensorEventListener {
                 glView.queueEvent { renderer.app?.command(d) }
                 stickNext = now + 260
             }
-            if (scrollSpeed != 0f && web.active) web.webView.scrollBy(0, (scrollSpeed * 45).toInt())
+            if (scrollSpeed != 0f && web.active) web.scroll((scrollSpeed * 45).toInt())
             padHandler.postDelayed(this, 40)
         }
     }
