@@ -33,6 +33,9 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     private val prefs = act.getSharedPreferences("gafas", android.content.Context.MODE_PRIVATE)
     /** Si el punto toca solo al quedarse quieto. Se apaga al usar el control Bluetooth. */
     private var gazeClick = prefs.getBoolean("gazeClick", true)
+    /** Tamaño de la pantalla principal (películas, internet, fotos). */
+    private var zoom = prefs.getFloat("zoom", 1.3f)
+    private var content: Panel? = null
     private val bg = Executors.newSingleThreadExecutor()
 
     // Textura donde se dibuja el navegador (con sus videos).
@@ -194,6 +197,8 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             "down" -> if (!move(0, 1) && state == "web") act.web.scroll(450)
             "left" -> if (!move(-1, 0)) prevNext(-1)
             "right" -> if (!move(1, 0)) prevNext(1)
+            "zoomIn" -> changeZoom(0.1f)
+            "zoomOut" -> changeZoom(-0.1f)
             "prev" -> prevNext(-1)
             "next" -> prevNext(1)
         }
@@ -334,6 +339,32 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         for (b in btns) b.label = if (shift) b.label.uppercase() else b.label.lowercase()
     }
 
+    private fun changeZoom(d: Float) {
+        zoom = ((zoom + d) * 10f).let { Math.round(it) / 10f }.coerceIn(0.6f, 2.4f)
+        prefs.edit().putFloat("zoom", zoom).apply()
+        applyZoom()
+        controls?.dirty = true
+        if (state == "home") panels.firstOrNull()?.dirty = true
+    }
+
+    /** Agranda la pantalla principal y baja los controles para que no la tapen. */
+    private fun applyZoom() {
+        val c = content ?: return
+        val pitchC = if (c.kind == Kind.BITMAP) 4f else c.pitch
+        c.place(pitchC, zoom)
+        val bottom = pitchC - c.halfAngle()
+        for (p in listOfNotNull(controls, kbPanel)) {
+            val base = if (p === kbPanel) -34f else if (cinema) -52f else -30f
+            p.place(minOf(base, bottom - 3f - p.halfAngle()).coerceAtLeast(-72f), 1f)
+        }
+    }
+
+    /** Botones − y + para el tamaño, en la esquina de arriba de un panel de controles. */
+    private fun zoomButtons(c: Panel, top: Float, bottom: Float) {
+        c.btn("−", c.pxW - 260f, top, c.pxW - 150f, bottom) { changeZoom(-0.1f) }
+        c.btn("+", c.pxW - 140f, top, c.pxW - 30f, bottom) { changeZoom(0.1f) }
+    }
+
     private fun setCinema(on: Boolean) {
         cinema = on
         when (state) {
@@ -344,14 +375,15 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
 
     /** Panel pequeño, muy abajo, para salir del modo cine (también sale con B). */
     private fun cinemaExitPanel(withPause: Boolean): Panel {
-        val c = Panel(Kind.BITMAP, 1100, 200, 1.5f, 0f, -52f, 2.2f)
+        val c = Panel(Kind.BITMAP, 1360, 200, 1.85f, 0f, -52f, 2.2f)
         c.painter = { cv -> Ui.background(cv, c.pxW, c.pxH) }
         if (withPause) {
-            c.btn(if (video.playing()) "Pausa" else "Seguir", 30f, 30f, 400f, 170f) { video.toggle() }
-            c.btn("Salir del modo cine", 430f, 30f, 1070f, 170f) { setCinema(false) }
+            c.btn(if (video.playing()) "Pausa" else "Seguir", 30f, 30f, 380f, 170f) { video.toggle() }
+            c.btn("Salir del modo cine", 400f, 30f, 1060f, 170f) { setCinema(false) }
         } else {
-            c.btn("Salir del modo cine", 30f, 30f, 1070f, 170f) { setCinema(false) }
+            c.btn("Salir del modo cine", 30f, 30f, 1060f, 170f) { setCinema(false) }
         }
+        zoomButtons(c, 30f, 170f)
         return c
     }
 
@@ -382,6 +414,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             act.web.exitFullscreen(); act.web.pauseAll()
         }
         cinema = false
+        content = null
         clear360()
         controls = null
     }
@@ -442,7 +475,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     fun showHome() {
         leaveCurrent()
         state = "home"
-        val p = Panel(Kind.BITMAP, 1600, 1170, 3.2f, 0f, 0f, 3f)
+        val p = Panel(Kind.BITMAP, 1600, 1330, 3.2f, 0f, 0f, 3f)
         p.painter = { c ->
             Ui.background(c, p.pxW, p.pxH)
             Ui.text(c, "Gafas VR", 80f, 150f, 96f, Ui.WHITE)
@@ -451,6 +484,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
                     gazeClick -> "Mira un botón y quédate quieto 2 segundos para elegirlo"
                     else -> "Apunta con la cabeza y aprieta A en el control para elegir"
                 }, 80f, 235f, 44f, Ui.MUTE, 1440f)
+            Ui.text(c, "Tamaño de la pantalla: ${Math.round(zoom * 100)}%", 80f, 1222f, 50f, Ui.WHITE, 980f)
         }
         p.btn("Películas", 80f, 320f, 780f, 600f) { showVideos(0) }
         p.btn("Fotos", 820f, 320f, 1520f, 600f) { showPhotos(0) }
@@ -458,6 +492,8 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         p.btn("Centrar vista", 820f, 640f, 1520f, 920f) { r.recenterPending = true }
         p.btn(if (gazeClick) "Tocar con la mirada: SÍ" else "Tocar con la mirada: NO  (usa el botón A)",
             80f, 960f, 1520f, 1100f) { setGazeClick(!gazeClick) }
+        p.btn("−", 1080f, 1140f, 1280f, 1270f) { changeZoom(-0.1f) }
+        p.btn("+", 1320f, 1140f, 1520f, 1270f) { changeZoom(0.1f) }
         setPanels(listOf(p))
     }
 
@@ -519,7 +555,9 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             val ex = cinemaExitPanel(true)
             controls = ex
             sphereVideo = videoMode == 2
+            content = if (videoMode == 2) null else big
             setPanels(if (videoMode == 2) listOf(ex) else listOf(big, ex))
+            applyZoom()
             return
         }
         val vp = Panel(Kind.VIDEO, 1600, (1600 / ar).toInt(), 5f, 0f, 0f, 4f)
@@ -530,7 +568,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             if (err != null) Ui.text(cv, err, 50f, 75f, 40f, Ui.RED, 1600f)
             else {
                 Ui.text(cv, "${fmt(video.pos().toLong())} / ${fmt(video.dur().toLong())}", 50f, 75f, 40f, Ui.WHITE)
-                Ui.text(cv, current?.name ?: "", 1650f, 75f, 34f, Ui.MUTE, 1100f, android.graphics.Paint.Align.RIGHT)
+                Ui.text(cv, current?.name ?: "", 1400f, 75f, 34f, Ui.MUTE, 850f, android.graphics.Paint.Align.RIGHT)
             }
         }
         val bw = (1700f - 100f - 5 * 16f) / 6
@@ -549,7 +587,10 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         }
         controls = c
         sphereVideo = videoMode == 2
+        zoomButtons(c, 18f, 100f)
+        content = if (videoMode == 2) null else vp
         setPanels(if (videoMode == 2) listOf(c) else listOf(vp, c))
+        applyZoom()
     }
 
     // ---------- fotos ----------
@@ -645,7 +686,11 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
                     val ar = b.width.toFloat() / b.height
                     val wM = if (ar >= 1f) 4.2f else 2.6f * ar
                     val pp = Panel(Kind.BITMAP, b.width, b.height, wM, 0f, 4f, 3.4f, b)
-                    setPanels(listOf(pp, photoControls(false)))
+                    val pc = photoControls(false)
+                    controls = pc
+                    content = pp
+                    setPanels(listOf(pp, pc))
+                    applyZoom()
                 }
             }
         }
@@ -673,14 +718,18 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             big.onFreeClick = { x, y -> act.web.click(x, y) }
             val ex = cinemaExitPanel(false)
             controls = ex
+            content = big
             setPanels(listOf(big, ex))
+            applyZoom()
             return
         }
         if (keyboardOpen) {
             val k = keyboardPanel()
             kbPanel = k
             controls = null
+            content = wp
             setPanels(listOf(wp, k))
+            applyZoom()
             focusPanel = k
             focusBtn = k.buttons.firstOrNull { it.label == "q" }
             focusGazeKey = "?"
@@ -692,7 +741,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             Ui.background(cv, c.pxW, c.pxH)
             val s = act.web.status
             Ui.text(cv, if (s.isEmpty()) "Toca una casilla de la página y luego \"Escribir\" para llenarla" else s, 50f, 75f, 40f,
-                if (s.isEmpty()) Ui.MUTE else Ui.WHITE, 1600f)
+                if (s.isEmpty()) Ui.MUTE else Ui.WHITE, 1340f)
         }
         val labels = arrayOf("Atrás", "Subir", "Bajar", "Escribir", "Voz", "Favoritos", "Cine", "Salir")
         val actions = arrayOf<() -> Unit>(
@@ -711,7 +760,10 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             val x = 50f + i * (bw + 14f)
             c.btn(labels[i], x, 115f, x + bw, 290f, action = actions[i])
         }
+        zoomButtons(c, 18f, 100f)
         controls = c
+        content = wp
         setPanels(listOf(wp, c))
+        applyZoom()
     }
 }

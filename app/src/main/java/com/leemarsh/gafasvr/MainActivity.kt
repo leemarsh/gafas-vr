@@ -161,7 +161,9 @@ class MainActivity : Activity(), SensorEventListener {
         }
         val cmd = when (e.keyCode) {
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
-            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_R2 -> "click"
+            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE -> "click"
+            KeyEvent.KEYCODE_BUTTON_R2 -> "zoomIn"
+            KeyEvent.KEYCODE_BUTTON_L2 -> "zoomOut"
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> "back"
             KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START,
             KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> "center"
@@ -176,7 +178,7 @@ class MainActivity : Activity(), SensorEventListener {
             KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "next"
             else -> null
         } ?: return super.dispatchKeyEvent(e)
-        val repeatable = cmd == "up" || cmd == "down" || cmd == "left" || cmd == "right"
+        val repeatable = cmd == "up" || cmd == "down" || cmd == "left" || cmd == "right" || cmd == "zoomIn" || cmd == "zoomOut"
         if (e.action == KeyEvent.ACTION_DOWN && (e.repeatCount == 0 || (repeatable && e.repeatCount % 3 == 0))) {
             glView.queueEvent { renderer.app?.command(cmd) }
         }
@@ -190,6 +192,7 @@ class MainActivity : Activity(), SensorEventListener {
     // Palancas del control: la izquierda (y la cruceta analógica) mueve entre botones,
     // la derecha sube y baja las páginas.
     private var stickDir = ""
+    private var trigDir = ""
     private var stickNext = 0L
     @Volatile private var scrollSpeed = 0f
     private val padHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -224,6 +227,16 @@ class MainActivity : Activity(), SensorEventListener {
                 glView.queueEvent { renderer.app?.command(dir) }
                 stickNext = android.os.SystemClock.uptimeMillis() + 420   // luego se repite mientras la sostengas
             }
+        }
+        // Gatillos analógicos: R2 agranda, L2 achica.
+        val trig = when {
+            maxOf(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS)) > 0.6f -> "zoomIn"
+            maxOf(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE)) > 0.6f -> "zoomOut"
+            else -> ""
+        }
+        if (trig != trigDir) {
+            trigDir = trig
+            if (trig.isNotEmpty()) glView.queueEvent { renderer.app?.command(trig) }
         }
         val rz = e.getAxisValue(MotionEvent.AXIS_RZ)
         scrollSpeed = if (abs(rz) > 0.25f) rz else 0f

@@ -32,11 +32,18 @@ class Panel(
     val pxW: Int,
     val pxH: Int,
     val widthM: Float,
-    yaw: Float,
+    val yaw: Float,
     pitch: Float,
-    dist: Float,
+    val dist: Float,
     provided: Bitmap? = null
 ) {
+    /** Se pueden cambiar con place(): inclinación (grados) y tamaño (1 = normal). */
+    var pitch = pitch
+        private set
+    var zoom = 1f
+        private set
+    /** Mitad del alto del panel, en grados vista desde el centro. */
+    fun halfAngle() = Math.toDegrees(kotlin.math.atan((heightM * zoom / 2f / dist).toDouble())).toFloat()
     val heightM = widthM * pxH / pxW
     private val ownsBitmap = provided == null
     val bitmap: Bitmap? = provided
@@ -50,12 +57,16 @@ class Panel(
     val model = FloatArray(16)
     private val inv = FloatArray(16)
 
-    init {
+    init { place(pitch, 1f) }
+
+    fun place(newPitch: Float, newZoom: Float) {
+        pitch = newPitch
+        zoom = newZoom
         Matrix.setIdentityM(model, 0)
         Matrix.rotateM(model, 0, yaw, 0f, 1f, 0f)
         Matrix.rotateM(model, 0, pitch, 1f, 0f, 0f)
         Matrix.translateM(model, 0, 0f, 0f, -dist)
-        Matrix.scaleM(model, 0, widthM, heightM, 1f)
+        Matrix.scaleM(model, 0, widthM * zoom, heightM * zoom, 1f)
         Matrix.invertM(inv, 0, model, 0)
     }
 

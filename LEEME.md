@@ -31,6 +31,7 @@ La primera vez acepta los permisos de **fotos y videos** y de **micrófono** ant
 
 | Botón | Qué hace |
 |---|---|
+| R2 / L2 | Agrandar / achicar la pantalla |
 | A | Toca lo que está marcado. Al usarlo, el punto deja de tocar solo (se reactiva en el inicio) |
 | B | Atrás (cierra el teclado si está abierto) |
 | Cruceta o palanca izquierda | Se mueve entre los botones, como en una tele |
@@ -41,6 +42,15 @@ La primera vez acepta los permisos de **fotos y videos** y de **micrófono** ant
 | Select | Abre o cierra el teclado en internet |
 
 Si mueves la cabeza hacia otra cosa, la marca vuelve a seguir tu mirada.
+
+## Tamaño de la pantalla
+
+La pantalla de películas, internet y fotos se puede agrandar o achicar:
+
+- Con los botones **−** y **+** (arriba a la derecha de los controles, en el modo cine y en el inicio).
+- Con el control: **R2** agranda y **L2** achica (si los sostienes, sigue cambiando).
+
+El tamaño queda guardado. Los controles bajan solos para no tapar la pantalla.
 
 ## Modo cine
 
