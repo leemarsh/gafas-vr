@@ -13,6 +13,7 @@ import kotlin.math.max
 class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     companion object {
         const val DWELL = 1600L      // milisegundos mirando para hacer clic
+        const val DWELL_WEB = 2600L  // dentro de una página se espera más, para poder leer
         const val COOLDOWN = 700L    // pausa después de cada clic
         private val MODES = arrayOf("Plano", "3D lado a lado", "360°")
     }
@@ -29,6 +30,9 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     @Volatile var hitDist: Float? = null
     @Volatile var progress = 0f
 
+    private val prefs = act.getSharedPreferences("gafas", android.content.Context.MODE_PRIVATE)
+    /** Si el punto toca solo al quedarse quieto. Se apaga al usar el control Bluetooth. */
+    private var gazeClick = prefs.getBoolean("gazeClick", true)
     private val bg = Executors.newSingleThreadExecutor()
     private var state = ""
     private var videos: List<Media>? = null
@@ -87,9 +91,10 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         } else if (key != null && btn == null && hh != null && hypot(hh[1] - fx, hh[2] - fy) > 40f) {
             dwellStart = now; fx = hh[1]; fy = hh[2]
         }
-        progress = if (key == null) 0f else ((now - dwellStart).toFloat() / DWELL).coerceIn(0f, 1f)
+        val need = if (btn == null) DWELL_WEB else DWELL
+        progress = if (key == null || !gazeClick) 0f else ((now - dwellStart).toFloat() / need).coerceIn(0f, 1f)
 
-        if (key != null && now - dwellStart >= DWELL) {
+        if (gazeClick && key != null && now - dwellStart >= need) {
             dwellStart = now + COOLDOWN
             progress = 0f
             if (btn != null) btn.action() else hp?.onFreeClick?.invoke(fx, fy)
@@ -138,7 +143,14 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
                 val p = curPanel
                 dwellStart = android.os.SystemClock.uptimeMillis() + COOLDOWN
                 progress = 0f
+                val isToggle = b?.label?.startsWith("Tocar con la mirada") == true
+                if (gazeClick && !isToggle) {
+                    // Usó el control: desde ahora el punto ya no toca solo.
+                    gazeClick = false
+                    prefs.edit().putBoolean("gazeClick", false).apply()
+                }
                 if (b != null) b.action() else p?.onFreeClick?.invoke(curX, curY)
+                if (!isToggle && state == "home" && panels.firstOrNull()?.buttons?.contains(b) == true) showHome()
             }
             "back" -> back()
             "center" -> r.recenterPending = true
@@ -159,6 +171,12 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
                 "photos" -> showPhotos(photoPage + 1)
             }
         }
+    }
+
+    private fun setGazeClick(on: Boolean) {
+        gazeClick = on
+        prefs.edit().putBoolean("gazeClick", on).apply()
+        if (state == "home") showHome()
     }
 
     // ---------- utilidades ----------
@@ -233,18 +251,22 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     fun showHome() {
         leaveCurrent()
         state = "home"
-        val p = Panel(Kind.BITMAP, 1600, 1000, 3.2f, 0f, 0f, 3f)
+        val p = Panel(Kind.BITMAP, 1600, 1170, 3.2f, 0f, 0f, 3f)
         p.painter = { c ->
             Ui.background(c, p.pxW, p.pxH)
             Ui.text(c, "Gafas VR", 80f, 150f, 96f, Ui.WHITE)
-            Ui.text(c, if (act.hasSensor) "Mira un botón y quédate quieto 2 segundos para elegirlo"
-                       else "Tu celular no tiene giroscopio: la vista no seguirá tu cabeza",
-                80f, 235f, 44f, Ui.MUTE, 1440f)
+            Ui.text(c, when {
+                    !act.hasSensor -> "Tu celular no tiene giroscopio: la vista no seguirá tu cabeza"
+                    gazeClick -> "Mira un botón y quédate quieto 2 segundos para elegirlo"
+                    else -> "Apunta con la cabeza y aprieta A en el control para elegir"
+                }, 80f, 235f, 44f, Ui.MUTE, 1440f)
         }
         p.btn("Películas", 80f, 320f, 780f, 600f) { showVideos(0) }
         p.btn("Fotos", 820f, 320f, 1520f, 600f) { showPhotos(0) }
         p.btn("Internet", 80f, 640f, 780f, 920f) { showWeb() }
         p.btn("Centrar vista", 820f, 640f, 1520f, 920f) { r.recenterPending = true }
+        p.btn(if (gazeClick) "Tocar con la mirada: SÍ" else "Tocar con la mirada: NO  (usa el botón A)",
+            80f, 960f, 1520f, 1100f) { setGazeClick(!gazeClick) }
         setPanels(listOf(p))
     }
 

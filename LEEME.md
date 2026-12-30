@@ -31,7 +31,7 @@ La primera vez acepta los permisos de **fotos y videos** y de **micrófono** ant
 
 | Botón | Qué hace |
 |---|---|
-| A (o Enter) | Toca lo que estás mirando, sin esperar |
+| A (o Enter) | Toca lo que estás mirando. Al usarlo, el punto deja de tocar solo (se vuelve a activar en el inicio) |
 | B | Atrás |
 | Y o Start | Centrar la vista |
 | X o Play | Pausa / seguir en películas |
