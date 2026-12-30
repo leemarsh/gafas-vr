@@ -1,0 +1,38 @@
+name: Compilar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Compilar
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Nombrar el APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk GafasVR.apk
+
+      - name: Publicar para descargar
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Gafas VR v${{ github.run_number }}
+          body: Descarga GafasVR.apk e instálalo en el celular.
+          files: GafasVR.apk
