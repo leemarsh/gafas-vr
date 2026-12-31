@@ -126,9 +126,9 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             dwellStart = now; fx = hh[1]; fy = hh[2]
         }
         val need = if (btn == null) DWELL_WEB else DWELL
-        progress = if (key == null || !gazeClick || focusBtn != null) 0f else ((now - dwellStart).toFloat() / need).coerceIn(0f, 1f)
+        progress = if (key == null || !gazeClick || focusBtn != null || gameMode) 0f else ((now - dwellStart).toFloat() / need).coerceIn(0f, 1f)
 
-        if (gazeClick && focusBtn == null && key != null && now - dwellStart >= need) {
+        if (gazeClick && !gameMode && focusBtn == null && key != null && now - dwellStart >= need) {
             dwellStart = now + COOLDOWN
             progress = 0f
             if (btn != null) btn.action() else hp?.onFreeClick?.invoke(fx, fy)
@@ -367,6 +367,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
 
     private fun setCinema(on: Boolean) {
         cinema = on
+        if (!on) gameMode = false
         when (state) {
             "player" -> buildPlayer()
             "web" -> { if (!on) act.web.exitFullscreen(); buildWebPanels() }
@@ -381,9 +382,33 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             c.btn(if (video.playing()) "Pausa" else "Seguir", 30f, 30f, 380f, 170f) { video.toggle() }
             c.btn("Salir del modo cine", 400f, 30f, 1060f, 170f) { setCinema(false) }
         } else {
-            c.btn("Salir del modo cine", 30f, 30f, 1060f, 170f) { setCinema(false) }
+            c.btn("Modo juego", 30f, 30f, 380f, 170f) { setGameMode(true) }
+            c.btn("Salir del modo cine", 400f, 30f, 1060f, 170f) { setCinema(false) }
         }
         zoomButtons(c, 30f, 170f)
+        return c
+    }
+
+    /** Modo juego: el control Bluetooth maneja la página (juegos en la nube), no la app. */
+    @Volatile var gameMode = false
+        private set
+
+    fun setGameMode(on: Boolean) {
+        if (state != "web") return
+        gameMode = on
+        if (on) { cinema = true; act.web.focusPage() }
+        buildWebPanels()
+    }
+
+    private fun gamePanel(): Panel {
+        val c = Panel(Kind.BITMAP, 1360, 260, 1.85f, 0f, -52f, 2.2f)
+        c.painter = { cv ->
+            Ui.background(cv, c.pxW, c.pxH)
+            Ui.text(cv, "Modo juego: el control maneja el juego", 40f, 62f, 38f, Ui.WHITE, 1280f)
+            Ui.text(cv, "Para salir aprieta Select + Start a la vez (o el botón central del control)", 40f, 108f, 30f, Ui.MUTE, 1280f)
+        }
+        c.btn("Salir del modo juego", 30f, 135f, 1060f, 235f) { setGameMode(false) }
+        zoomButtons(c, 135f, 235f)
         return c
     }
 
@@ -411,7 +436,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         if (state == "player") video.release()
         if (state == "web") {
             act.web.active = false; keyboardOpen = false; webPanel = null; kbPanel = null
-            act.web.exitFullscreen(); act.web.pauseAll()
+            act.web.exitFullscreen(); act.web.pauseAll(); gameMode = false
         }
         cinema = false
         content = null
@@ -461,6 +486,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
 
     fun back() {
         if (keyboardOpen) { closeKeyboard(); return }
+        if (gameMode) { setGameMode(false); return }
         if (cinema) { setCinema(false); return }
         when (state) {
             "home" -> act.runOnUiThread { act.finish() }
@@ -716,7 +742,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             kbPanel = null
             val big = Panel(Kind.WEB, WebHost.W, WebHost.H, 5.8f, 0f, 0f, 3.2f)
             big.onFreeClick = { x, y -> act.web.click(x, y) }
-            val ex = cinemaExitPanel(false)
+            val ex = if (gameMode) gamePanel() else cinemaExitPanel(false)
             controls = ex
             content = big
             setPanels(listOf(big, ex))

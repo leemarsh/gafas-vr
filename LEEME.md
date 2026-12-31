@@ -59,6 +59,11 @@ Para salir, mira **muy abajo** (botón "Salir del modo cine") o aprieta **B**.
 Si en una página tocas el botón de pantalla completa de un video, entra solo al modo cine.
 En modo cine: **X** pausa, **L1 / R1** atrasan o adelantan.
 
+## Modo juego (juegos en la nube)
+
+En Internet, entra al **modo cine** y elige **Modo juego**. Desde ahí el control Bluetooth ya no maneja la app: todos sus botones y palancas van directo a la página, para jugar en sitios de juegos en la nube.
+Para salir: **Select + Start a la vez**, el botón central del control, o mira abajo y elige "Salir del modo juego".
+
 ## Escribir
 
 En Internet, el botón **Escribir** abre un teclado en las gafas:

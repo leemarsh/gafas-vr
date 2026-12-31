@@ -121,6 +121,11 @@ a{display:block;background:#e0303f;color:#fff;text-decoration:none;font-size:22p
         up.recycle()
     }
 
+    /** Pasa el control Bluetooth directo a la página (para juegos). Solo desde el hilo principal. */
+    fun sendKey(e: android.view.KeyEvent): Boolean = target()?.dispatchKeyEvent(e) ?: false
+    fun sendMotion(e: MotionEvent): Boolean = target()?.dispatchGenericMotionEvent(e) ?: false
+    fun focusPage() = handler.post { wv?.requestFocus() }
+
     fun scroll(dy: Int) = handler.post { wv?.scrollBy(0, dy) }
 
     fun back() = handler.post {

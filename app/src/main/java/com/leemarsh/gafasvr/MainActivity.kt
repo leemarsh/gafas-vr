@@ -145,8 +145,28 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     /** Control Bluetooth, teclado o control remoto de gafas. */
+    private var selDown = false
+    private var startDown = false
+
+    private fun fromPad(e: android.view.InputEvent) =
+        (e.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+        (e.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val app = renderer.app
+        // Modo juego: todo lo del control va al juego, menos Select + Start (o el botón central) para salir.
+        if (app != null && app.gameMode && (isGamepadKey(e.keyCode) || fromPad(e))) {
+            val down = e.action == KeyEvent.ACTION_DOWN
+            if (e.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) selDown = down
+            if (e.keyCode == KeyEvent.KEYCODE_BUTTON_START) startDown = down
+            if ((e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && down) || (selDown && startDown)) {
+                selDown = false; startDown = false
+                glView.queueEvent { renderer.app?.setGameMode(false) }
+                return true
+            }
+            web.sendKey(e)
+            return true
+        }
         // Teclado Bluetooth físico mientras el teclado VR está abierto: escribe directo.
         if (app != null && app.keyboardOpen && !isGamepadKey(e.keyCode)) {
             val t = when (e.keyCode) {
@@ -210,6 +230,11 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
+        if (renderer.app?.gameMode == true && fromPad(e)) {
+            stickDir = ""; scrollSpeed = 0f; trigDir = ""
+            web.sendMotion(e)
+            return true
+        }
         if (e.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK || e.action != MotionEvent.ACTION_MOVE)
             return super.onGenericMotionEvent(e)
         val hx = e.getAxisValue(MotionEvent.AXIS_HAT_X)
