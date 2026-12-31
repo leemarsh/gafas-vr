@@ -36,6 +36,9 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     /** Tamaño de la pantalla principal (películas, internet, fotos). */
     private var zoom = prefs.getFloat("zoom", 1.3f)
     private var content: Panel? = null
+    /** Modo cómodo: en el modo cine la pantalla queda fija frente a ti (marea mucho menos). */
+    private var fixedCinema = prefs.getBoolean("fixedCinema", true)
+    val lockView get() = cinema && fixedCinema
     private val bg = Executors.newSingleThreadExecutor()
 
     // Textura donde se dibuja el navegador (con sus videos).
@@ -126,9 +129,10 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             dwellStart = now; fx = hh[1]; fy = hh[2]
         }
         val need = if (btn == null) DWELL_WEB else DWELL
-        progress = if (key == null || !gazeClick || focusBtn != null || gameMode) 0f else ((now - dwellStart).toFloat() / need).coerceIn(0f, 1f)
+        val dwellOk = if (gameMode) btn != null else gazeClick
+        progress = if (key == null || !dwellOk || focusBtn != null) 0f else ((now - dwellStart).toFloat() / need).coerceIn(0f, 1f)
 
-        if (gazeClick && !gameMode && focusBtn == null && key != null && now - dwellStart >= need) {
+        if (dwellOk && focusBtn == null && key != null && now - dwellStart >= need) {
             dwellStart = now + COOLDOWN
             progress = 0f
             if (btn != null) btn.action() else hp?.onFreeClick?.invoke(fx, fy)
@@ -407,7 +411,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         c.painter = { cv ->
             Ui.background(cv, c.pxW, c.pxH)
             Ui.text(cv, "Modo juego: el control maneja el juego", 40f, 62f, 38f, Ui.WHITE, 1280f)
-            Ui.text(cv, "Para salir aprieta Select + Start a la vez (o el botón central del control)", 40f, 108f, 30f, Ui.MUTE, 1280f)
+            Ui.text(cv, "Para salir: mantén Start o Select 2 segundos, o mira este botón", 40f, 108f, 30f, Ui.MUTE, 1280f)
         }
         c.btn("Salir del modo juego", 30f, 135f, 1060f, 235f) { setGameMode(false) }
         zoomButtons(c, 135f, 235f)
@@ -503,7 +507,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     fun showHome() {
         leaveCurrent()
         state = "home"
-        val p = Panel(Kind.BITMAP, 1600, 1330, 3.2f, 0f, 0f, 3f)
+        val p = Panel(Kind.BITMAP, 1600, 1500, 3.2f, 0f, 0f, 3f)
         p.painter = { c ->
             Ui.background(c, p.pxW, p.pxH)
             Ui.text(c, "Gafas VR", 80f, 150f, 96f, Ui.WHITE)
@@ -512,7 +516,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
                     gazeClick -> "Mira un botón y quédate quieto 2 segundos para elegirlo"
                     else -> "Apunta con la cabeza y aprieta A en el control para elegir"
                 }, 80f, 235f, 44f, Ui.MUTE, 1440f)
-            Ui.text(c, "Tamaño de la pantalla: ${Math.round(zoom * 100)}%", 80f, 1222f, 50f, Ui.WHITE, 980f)
+            Ui.text(c, "Tamaño de la pantalla: ${Math.round(zoom * 100)}%", 80f, 1392f, 50f, Ui.WHITE, 980f)
         }
         p.btn("Películas", 80f, 320f, 780f, 600f) { showVideos(0) }
         p.btn("Fotos", 820f, 320f, 1520f, 600f) { showPhotos(0) }
@@ -520,8 +524,14 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         p.btn("Centrar vista", 820f, 640f, 1520f, 920f) { r.recenterPending = true }
         p.btn(if (gazeClick) "Tocar con la mirada: SÍ" else "Tocar con la mirada: NO  (usa el botón A)",
             80f, 960f, 1520f, 1100f) { setGazeClick(!gazeClick) }
-        p.btn("−", 1080f, 1140f, 1280f, 1270f) { changeZoom(-0.1f) }
-        p.btn("+", 1320f, 1140f, 1520f, 1270f) { changeZoom(0.1f) }
+        p.btn(if (fixedCinema) "Pantalla fija en modo cine: SÍ (marea menos)" else "Pantalla fija en modo cine: NO",
+            80f, 1130f, 1520f, 1270f) {
+            fixedCinema = !fixedCinema
+            prefs.edit().putBoolean("fixedCinema", fixedCinema).apply()
+            showHome()
+        }
+        p.btn("−", 1080f, 1310f, 1280f, 1440f) { changeZoom(-0.1f) }
+        p.btn("+", 1320f, 1310f, 1520f, 1440f) { changeZoom(0.1f) }
         setPanels(listOf(p))
     }
 

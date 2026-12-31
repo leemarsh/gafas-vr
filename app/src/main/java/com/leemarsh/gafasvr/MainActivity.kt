@@ -129,7 +129,7 @@ class MainActivity : Activity(), SensorEventListener {
             var dot = qs[0] * q[0] + qs[1] * q[1] + qs[2] * q[2] + qs[3] * q[3]
             if (dot < 0f) { for (i in 0..3) q[i] = -q[i]; dot = -dot }
             val ang = 2f * acos(min(1f, dot))
-            val a = (ang / 0.035f).coerceIn(0.06f, 1f)
+            val a = (ang / 0.02f).coerceIn(0.2f, 1f)
             var n = 0f
             for (i in 0..3) { qs[i] += (q[i] - qs[i]) * a; n += qs[i] * qs[i] }
             n = sqrt(n)
@@ -145,6 +145,11 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     /** Control Bluetooth, teclado o control remoto de gafas. */
+    private val exitGame = Runnable {
+        selDown = false; startDown = false
+        GamePad.reset()
+        glView.queueEvent { renderer.app?.setGameMode(false) }
+    }
     private var selDown = false
     private var startDown = false
 
@@ -159,6 +164,12 @@ class MainActivity : Activity(), SensorEventListener {
             val down = e.action == KeyEvent.ACTION_DOWN
             if (e.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) selDown = down
             if (e.keyCode == KeyEvent.KEYCODE_BUTTON_START) startDown = down
+            // Mantener Start o Select 2 segundos también sale.
+            if (e.keyCode == KeyEvent.KEYCODE_BUTTON_START || e.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT ||
+                e.keyCode == KeyEvent.KEYCODE_MENU) {
+                if (down && e.repeatCount == 0) padHandler.postDelayed(exitGame, 2000)
+                if (!down) padHandler.removeCallbacks(exitGame)
+            }
             if ((e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && down) || (selDown && startDown)) {
                 selDown = false; startDown = false
                 glView.queueEvent { renderer.app?.setGameMode(false) }

@@ -54,6 +54,8 @@ El tamaño queda guardado. Los controles bajan solos para no tapar la pantalla.
 
 ## Modo cine
 
+**Pantalla fija (modo cómodo):** viene activada. En modo cine la pantalla no se mueve con la cabeza, así marea mucho menos. Si miras bien abajo, la vista vuelve a seguirte para que alcances los botones de salir. Se apaga en el inicio.
+
 En una película o en Internet, elige **Modo cine**: la pantalla se hace gigante, la sala queda a oscuras y los controles desaparecen.
 Para salir, mira **muy abajo** (botón "Salir del modo cine") o aprieta **B**.
 Si en una página tocas el botón de pantalla completa de un video, entra solo al modo cine.
@@ -62,7 +64,7 @@ En modo cine: **X** pausa, **L1 / R1** atrasan o adelantan.
 ## Modo juego (juegos en la nube)
 
 En Internet, entra al **modo cine** y elige **Modo juego**. Desde ahí el control Bluetooth ya no maneja la app: todos sus botones y palancas van directo a la página, para jugar en sitios de juegos en la nube.
-Para salir: **Select + Start a la vez**, el botón central del control, o mira abajo y elige "Salir del modo juego".
+Para salir: **mantén Start o Select 2 segundos**, aprieta Select + Start a la vez, o mira bien abajo y deja el punto quieto sobre "Salir del modo juego".
 
 ## Escribir
 

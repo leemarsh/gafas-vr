@@ -135,6 +135,12 @@ void main(){
         }
         Matrix.invertM(inv, 0, view, 0)
         Matrix.multiplyMV(gaze, 0, inv, 0, fwd, 0)
+        // Pantalla fija (modo cómodo): la imagen no se mueve con la cabeza.
+        // Si miras bien abajo, vuelve a seguirte para que alcances los botones de salir.
+        if (a.lockView && gaze[1] > -0.62f) {
+            Matrix.setIdentityM(view, 0)
+            gaze[0] = 0f; gaze[1] = 0f; gaze[2] = -1f
+        }
 
         // Si miras muy de lado por un rato (y no estás en 360°), la vista se centra sola.
         val side = Math.toDegrees(atan2(gaze[0].toDouble(), -gaze[2].toDouble()))
