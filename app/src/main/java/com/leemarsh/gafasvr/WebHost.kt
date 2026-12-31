@@ -80,7 +80,17 @@ a{display:block;background:#e0303f;color:#fff;text-decoration:none;font-size:22p
         w.settings.javaScriptEnabled = true
         w.settings.domStorageEnabled = true
         w.settings.mediaPlaybackRequiresUserGesture = false
-        w.webViewClient = WebViewClient()
+        // Control virtual para juegos web (ver GamePad.kt).
+        w.addJavascriptInterface(GamePad.Bridge(), "GafasPad")
+        val early = try {
+            androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
+        } catch (e: Throwable) { false }
+        if (early) androidx.webkit.WebViewCompat.addDocumentStartJavaScript(w, GamePad.SCRIPT, setOf("*"))
+        w.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String?) {
+                view.evaluateJavascript(GamePad.SCRIPT, null)
+            }
+        }
         w.webChromeClient = object : WebChromeClient() {
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                 custom?.let { fl.removeView(it) }

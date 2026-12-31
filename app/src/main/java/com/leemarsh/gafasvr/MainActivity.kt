@@ -164,7 +164,7 @@ class MainActivity : Activity(), SensorEventListener {
                 glView.queueEvent { renderer.app?.setGameMode(false) }
                 return true
             }
-            web.sendKey(e)
+            GamePad.key(e)
             return true
         }
         // Teclado Bluetooth físico mientras el teclado VR está abierto: escribe directo.
@@ -232,7 +232,7 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
         if (renderer.app?.gameMode == true && fromPad(e)) {
             stickDir = ""; scrollSpeed = 0f; trigDir = ""
-            web.sendMotion(e)
+            GamePad.motion(e)
             return true
         }
         if (e.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK || e.action != MotionEvent.ACTION_MOVE)

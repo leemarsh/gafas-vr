@@ -367,7 +367,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
 
     private fun setCinema(on: Boolean) {
         cinema = on
-        if (!on) gameMode = false
+        if (!on) { gameMode = false; GamePad.active = false }
         when (state) {
             "player" -> buildPlayer()
             "web" -> { if (!on) act.web.exitFullscreen(); buildWebPanels() }
@@ -396,6 +396,8 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     fun setGameMode(on: Boolean) {
         if (state != "web") return
         gameMode = on
+        GamePad.reset()
+        GamePad.active = on
         if (on) { cinema = true; act.web.focusPage() }
         buildWebPanels()
     }
@@ -436,7 +438,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         if (state == "player") video.release()
         if (state == "web") {
             act.web.active = false; keyboardOpen = false; webPanel = null; kbPanel = null
-            act.web.exitFullscreen(); act.web.pauseAll(); gameMode = false
+            act.web.exitFullscreen(); act.web.pauseAll(); gameMode = false; GamePad.active = false
         }
         cinema = false
         content = null

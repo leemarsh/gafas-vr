@@ -11,8 +11,8 @@ android {
         applicationId = "com.leemarsh.gafasvr"
         minSdk = 29
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 8
+        versionName = "1.7"
     }
     buildTypes {
         release { isMinifyEnabled = false }
@@ -22,4 +22,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    implementation("androidx.webkit:webkit:1.11.0")
 }
