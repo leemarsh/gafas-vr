@@ -11,8 +11,8 @@ android {
         applicationId = "com.leemarsh.gafasvr"
         minSdk = 29
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.8"
+        versionCode = 10
+        versionName = "1.9"
     }
     buildTypes {
         release { isMinifyEnabled = false }

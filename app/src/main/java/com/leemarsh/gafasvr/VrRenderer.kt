@@ -32,6 +32,8 @@ class VrRenderer(private val act: MainActivity) : GLSurfaceView.Renderer {
     private var awaySince = 0L
 
     private val proj = FloatArray(16)
+    private val eyeProj = FloatArray(16)
+    private val shiftM = FloatArray(16)
     private val sensor = FloatArray(16)
     private val world = FloatArray(16).also { Matrix.setRotateM(it, 0, 90f, 1f, 0f, 0f) }
     private val ry = FloatArray(16)
@@ -164,23 +166,28 @@ void main(){
     }
 
     private fun drawEye(a: VrApp, eye: Int, shift: Float) {
+        // Separación de ojos de la persona: mueve cada imagen hacia afuera o hacia adentro.
+        val sep = if (eye == 0) -a.eyeSep else a.eyeSep
+        Matrix.setIdentityM(shiftM, 0)
+        Matrix.translateM(shiftM, 0, sep, 0f, 0f)
+        Matrix.multiplyMM(eyeProj, 0, shiftM, 0, proj, 0)
         // Fondo: esfera 360 o piso con cuadrícula.
         val v = a.video
         if (a.sphereVideo && v.prepared && v.tex != 0) {
-            Matrix.multiplyMM(mvp, 0, proj, 0, view, 0)
+            Matrix.multiplyMM(mvp, 0, eyeProj, 0, view, 0)
             drawOes(sphere, mvp, v.tex, v.stMat, 0f, 0f, 1f, 1f)
         } else if (a.sphereTex != 0) {
-            Matrix.multiplyMM(mvp, 0, proj, 0, view, 0)
+            Matrix.multiplyMM(mvp, 0, eyeProj, 0, view, 0)
             draw2d(sphere, mvp, a.sphereTex, 1f)
         } else if (!a.cinema) {
             Matrix.multiplyMM(tmp, 0, eyeView, 0, floorModel, 0)
-            Matrix.multiplyMM(mvp, 0, proj, 0, tmp, 0)
+            Matrix.multiplyMM(mvp, 0, eyeProj, 0, tmp, 0)
             draw2d(quad, mvp, floorTex, 40f)
         }
 
         for (p in a.panels) {
             Matrix.multiplyMM(tmp, 0, eyeView, 0, p.model, 0)
-            Matrix.multiplyMM(mvp, 0, proj, 0, tmp, 0)
+            Matrix.multiplyMM(mvp, 0, eyeProj, 0, tmp, 0)
             when (p.kind) {
                 Kind.VIDEO -> if (v.prepared && v.tex != 0) {
                     when (a.videoMode) {
@@ -199,7 +206,7 @@ void main(){
         Matrix.setIdentityM(model, 0)
         Matrix.translateM(model, 0, shift, 0f, -d)
         Matrix.scaleM(model, 0, s, s, 1f)
-        Matrix.multiplyMM(mvp, 0, proj, 0, model, 0)
+        Matrix.multiplyMM(mvp, 0, eyeProj, 0, model, 0)
         GLES20.glUseProgram(pCur)
         GLES20.glUniformMatrix4fv(u(pCur, "uMvp"), 1, false, mvp, 0)
         GLES20.glUniform2f(u(pCur, "uUvScale"), 1f, 1f)

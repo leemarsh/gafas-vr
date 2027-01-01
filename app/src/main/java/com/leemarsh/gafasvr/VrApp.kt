@@ -34,8 +34,12 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
     /** Si el punto toca solo al quedarse quieto. Se apaga al usar el control Bluetooth. */
     private var gazeClick = prefs.getBoolean("gazeClick", true)
     /** Tamaño de la pantalla principal (películas, internet, fotos). */
-    private var zoom = prefs.getFloat("zoom", 1.3f)
+    private var zoom = prefs.getFloat("zoom" + prefs.getInt("profile", 0), prefs.getFloat("zoom", 1.3f))
     private var content: Panel? = null
+    /** Perfiles de la familia: cada persona guarda su separación de ojos y su tamaño. */
+    private var profile = prefs.getInt("profile", 0)
+    @Volatile var eyeSep = prefs.getFloat("sep$profile", 0f)
+        private set
     /** Modo cómodo: en el modo cine la pantalla queda fija frente a ti (marea mucho menos). */
     private var fixedCinema = prefs.getBoolean("fixedCinema", true)
     val lockView get() = cinema && fixedCinema
@@ -199,8 +203,8 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
             "keyboard" -> if (state == "web") { if (keyboardOpen) closeKeyboard() else openKeyboard() }
             "up" -> if (!move(0, -1) && state == "web") act.web.scroll(-450)
             "down" -> if (!move(0, 1) && state == "web") act.web.scroll(450)
-            "left" -> if (!move(-1, 0)) prevNext(-1)
-            "right" -> if (!move(1, 0)) prevNext(1)
+            "left" -> if (state == "eyes") changeSep(-0.005f) else if (!move(-1, 0)) prevNext(-1)
+            "right" -> if (state == "eyes") changeSep(0.005f) else if (!move(1, 0)) prevNext(1)
             "zoomIn" -> changeZoom(0.1f)
             "zoomOut" -> changeZoom(-0.1f)
             "prev" -> prevNext(-1)
@@ -345,7 +349,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
 
     private fun changeZoom(d: Float) {
         zoom = ((zoom + d) * 10f).let { Math.round(it) / 10f }.coerceIn(0.6f, 2.4f)
-        prefs.edit().putFloat("zoom", zoom).apply()
+        prefs.edit().putFloat("zoom$profile", zoom).apply()
         applyZoom()
         controls?.dirty = true
         if (state == "home") panels.firstOrNull()?.dirty = true
@@ -511,6 +515,7 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         p.painter = { c ->
             Ui.background(c, p.pxW, p.pxH)
             Ui.text(c, "Gafas VR", 80f, 150f, 96f, Ui.WHITE)
+            Ui.text(c, "Persona ${profile + 1}", 1520f, 150f, 50f, Ui.MUTE, align = android.graphics.Paint.Align.RIGHT)
             Ui.text(c, when {
                     !act.hasSensor -> "Tu celular no tiene giroscopio: la vista no seguirá tu cabeza"
                     gazeClick -> "Mira un botón y quédate quieto 2 segundos para elegirlo"
@@ -521,7 +526,8 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         p.btn("Películas", 80f, 320f, 780f, 600f) { showVideos(0) }
         p.btn("Fotos", 820f, 320f, 1520f, 600f) { showPhotos(0) }
         p.btn("Internet", 80f, 640f, 780f, 920f) { showWeb() }
-        p.btn("Centrar vista", 820f, 640f, 1520f, 920f) { r.recenterPending = true }
+        p.btn("Centrar vista", 820f, 640f, 1150f, 920f) { r.recenterPending = true }
+        p.btn("Ajustar ojos", 1190f, 640f, 1520f, 920f) { showEyes() }
         p.btn(if (gazeClick) "Tocar con la mirada: SÍ" else "Tocar con la mirada: NO  (usa el botón A)",
             80f, 960f, 1520f, 1100f) { setGazeClick(!gazeClick) }
         p.btn(if (fixedCinema) "Pantalla fija en modo cine: SÍ (marea menos)" else "Pantalla fija en modo cine: NO",
@@ -533,6 +539,57 @@ class VrApp(private val act: MainActivity, private val r: VrRenderer) {
         p.btn("−", 1080f, 1310f, 1280f, 1440f) { changeZoom(-0.1f) }
         p.btn("+", 1320f, 1310f, 1520f, 1440f) { changeZoom(0.1f) }
         setPanels(listOf(p))
+    }
+
+    // ---------- ajustar ojos ----------
+
+    private fun changeSep(d: Float) {
+        eyeSep = ((eyeSep + d) * 1000f).let { Math.round(it) / 1000f }.coerceIn(-0.2f, 0.2f)
+        prefs.edit().putFloat("sep$profile", eyeSep).apply()
+        controls?.dirty = true
+    }
+
+    private fun setProfile(i: Int) {
+        profile = i
+        eyeSep = prefs.getFloat("sep$i", 0f)
+        zoom = prefs.getFloat("zoom$i", 1.3f)
+        prefs.edit().putInt("profile", i).apply()
+        showEyes()
+    }
+
+    /** Imagen de prueba y botones para que cada persona acomode la vista. */
+    fun showEyes() {
+        leaveCurrent()
+        state = "eyes"
+        val t = Panel(Kind.BITMAP, 1600, 900, 3.0f, 0f, 4f, 3f)
+        t.painter = { c ->
+            c.drawColor(0xFF1B1B22.toInt())
+            val line = android.graphics.Paint().apply { color = 0xFF3C3C48.toInt(); strokeWidth = 4f }
+            for (i in 1 until 8) c.drawLine(i * 200f, 0f, i * 200f, 900f, line)
+            for (i in 1 until 5) c.drawLine(0f, i * 180f, 1600f, i * 180f, line)
+            val red = android.graphics.Paint().apply { color = Ui.RED; strokeWidth = 14f }
+            c.drawLine(800f, 250f, 800f, 650f, red)
+            c.drawLine(600f, 450f, 1000f, 450f, red)
+            c.drawCircle(800f, 450f, 30f, android.graphics.Paint().apply { color = Ui.WHITE })
+            Ui.text(c, "Ajusta hasta ver UNA sola cruz, nítida", 800f, 150f, 64f, Ui.WHITE, 1500f, android.graphics.Paint.Align.CENTER)
+            Ui.text(c, "Letras para probar el enfoque: A B C D E F G H", 800f, 800f, 44f, Ui.MUTE, 1500f, android.graphics.Paint.Align.CENTER)
+        }
+        val c = Panel(Kind.BITMAP, 1700, 470, 2.6f, 0f, -32f, 2.4f)
+        c.painter = { cv ->
+            Ui.background(cv, c.pxW, c.pxH)
+            Ui.text(cv, "Separación: ${Math.round(eyeSep * 1000)}   (cruceta izquierda / derecha también)", 50f, 70f, 40f, Ui.WHITE, 1600f)
+            Ui.text(cv, "Si ves dos cruces: usa Juntar o Separar. Si se ve borroso: mueve la rueda de enfoque de las gafas.", 50f, 118f, 30f, Ui.MUTE, 1600f)
+        }
+        c.btn("◀ Juntar", 50f, 150f, 600f, 290f) { changeSep(-0.005f) }
+        c.btn("Separar ▶", 630f, 150f, 1180f, 290f) { changeSep(0.005f) }
+        c.btn("Listo", 1210f, 150f, 1650f, 290f) { showHome() }
+        val pw = (1600f - 3 * 20f) / 4
+        for (i in 0 until 4) {
+            val x = 50f + i * (pw + 20f)
+            c.btn(if (i == profile) "✓ Persona ${i + 1}" else "Persona ${i + 1}", x, 315f, x + pw, 440f) { setProfile(i) }
+        }
+        controls = c
+        setPanels(listOf(t, c))
     }
 
     // ---------- películas ----------

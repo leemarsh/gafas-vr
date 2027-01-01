@@ -43,6 +43,14 @@ La primera vez acepta los permisos de **fotos y videos** y de **micrófono** ant
 
 Si mueves la cabeza hacia otra cosa, la marca vuelve a seguir tu mirada.
 
+## Ajustar ojos y perfiles
+
+En el inicio, **Ajustar ojos** muestra una cruz de prueba:
+
+- Si ves **dos cruces**, usa **Juntar** o **Separar** (o la cruceta izquierda / derecha) hasta ver una sola.
+- Si se ve **borroso**, mueve la rueda de enfoque de las gafas.
+- Hay **4 perfiles (Persona 1 a 4)**: cada uno guarda su separación y su tamaño de pantalla, así cada persona de la familia elige el suyo.
+
 ## Tamaño de la pantalla
 
 La pantalla de películas, internet y fotos se puede agrandar o achicar:
