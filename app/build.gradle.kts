@@ -11,8 +11,17 @@ android {
         applicationId = "com.leemarsh.gafasvr"
         minSdk = 29
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.9"
+        versionCode = 11
+        versionName = "1.9.1"
+    }
+    // Firma fija: así cada APK nuevo se instala encima del anterior sin borrar nada.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("gafasvr.keystore")
+            storePassword = "gafasvr123"
+            keyAlias = "gafasvr"
+            keyPassword = "gafasvr123"
+        }
     }
     buildTypes {
         release { isMinifyEnabled = false }
